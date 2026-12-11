@@ -1,0 +1,60 @@
+name: Release SBOM
+
+# Pilot (CHA-7859): attaches a CycloneDX SBOM of stream_webrtc_flutter to each
+# GitHub Release. Releases here are created by hand, so this runs when one is
+# published, apart from the publish to pub.dev, and can never hold it up.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to attach the SBOM to, such as stream_webrtc_flutter-v4.1.0
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  sbom:
+    name: Attach the SBOM
+    runs-on:
+      group: github-public-amd64
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload the release asset
+    steps:
+      # The script comes from this workflow's commit, so an older release can be
+      # given an SBOM too; the package comes from the release's tag.
+      - name: Checkout the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          persist-credentials: false
+          sparse-checkout: .github/workflows/scripts
+
+      - name: Checkout the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+          path: release
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+
+      - name: Write the SBOM
+        working-directory: release
+        run: |
+          flutter pub get
+          dart ../tools/.github/workflows/scripts/sbom.dart --output "$RUNNER_TEMP/sbom" .
+
+      - name: Attach the SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/sbom/*.cdx.json --clobber --repo "$GITHUB_REPOSITORY"
