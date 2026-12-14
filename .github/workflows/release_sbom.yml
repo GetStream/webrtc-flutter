@@ -1,8 +1,7 @@
 name: Release SBOM
 
-# Pilot (CHA-7859): attaches a CycloneDX SBOM of stream_webrtc_flutter to each
-# GitHub Release. Releases here are created by hand, so this runs when one is
-# published, apart from the publish to pub.dev, and can never hold it up.
+# Releases here are created by hand, not by publish.yaml, so this runs when one
+# is published.
 on:
   release:
     types: [published]
@@ -27,8 +26,6 @@ jobs:
     permissions:
       contents: write # upload the release asset
     steps:
-      # The release is read from its tag, so an older release can be given an
-      # SBOM too.
       - name: Checkout the release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
